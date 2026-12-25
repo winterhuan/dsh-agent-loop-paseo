@@ -50,7 +50,7 @@ dsh plugin --profile student-paseo add "$PWD"
     model: gpt-6.3-astra
 ```
 
-Paseo Provider 以 `paseo:<provider>` 暴露。DSH Student profile 独占这些直连路由；Study 的旧 `paseo-pool` 仍是独立的后台容灾路由。
+DSH Student 通过 `paseo:<provider>` 直接使用 Paseo 提供商。
 
 -----
 

@@ -50,7 +50,7 @@ The bundled patch defaults to `paseo:codebuddy-code` with model `deepseek-v4.1-f
     model: gpt-6.3-astra
 ```
 
-Paseo providers are exposed as `paseo:<provider>`. The DSH Student profile owns these direct routes; Study's legacy `paseo-pool` remains a separate backend fallback route.
+The DSH Student profile connects directly to Paseo providers through `paseo:<provider>`.
 
 -----
 
