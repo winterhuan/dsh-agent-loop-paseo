@@ -1,0 +1,55 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write README.md
+/:
+  en: 8e9acb4ac4d536b2
+  zh: 96b41a456961b4f8
+/winterhuan-dsh-agent-loop-paseo:
+  en: c229aef350203cca
+  zh: ee0165ddbba7c57a
+/winterhuan-dsh-agent-loop-paseo/summary:
+  en: 6c9eb50fb6a3dc34
+  zh: 59ee0fe7bedf2138
+/winterhuan-dsh-agent-loop-paseo/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 02895123c7bd71cf
+/winterhuan-dsh-agent-loop-paseo/use-this-package:
+  en: 976b0c613fa033b9
+  zh: d37de86e72d80ad4
+/winterhuan-dsh-agent-loop-paseo/use-this-package/install-a-local-build:
+  en: a3a115c3dc5fb4b3
+  zh: e5e83ecd5db974f1
+/winterhuan-dsh-agent-loop-paseo/use-this-package/configure-the-profile:
+  en: 374a058d2a7d2d23
+  zh: b9cb8568a4e6048b
+/winterhuan-dsh-agent-loop-paseo/understand-the-implementation:
+  en: 8509cd31060cae8f
+  zh: 14c6e08a5044dc83
+/winterhuan-dsh-agent-loop-paseo/understand-the-implementation/verify-the-package:
+  en: e8e1bf5290735136
+  zh: 8f195e628e7b5849
+/winterhuan-dsh-agent-loop-paseo/further-exploration:
+  en: dbb0c3cca56874da
+  zh: 4fe81183bab04fa8
+/winterhuan-dsh-agent-loop-paseo/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/winterhuan-dsh-agent-loop-paseo/model-experience/paseo-backed-dsh-sessions:
+  en: a989d7e9ef0cc901
+  zh: 5d17f899c89dd123
+/winterhuan-dsh-agent-loop-paseo/model-experience/paseo-backed-dsh-sessions/what-the-model-sees:
+  en: 64c1afc7f435b88e
+  zh: 9b73f6721e210f3f
+/winterhuan-dsh-agent-loop-paseo/model-experience/paseo-backed-dsh-sessions/token-effect:
+  en: 94f8184b26cd6aa2
+  zh: 03c33a068933522b
+/winterhuan-dsh-agent-loop-paseo/model-experience/paseo-backed-dsh-sessions/kv-cache-effect:
+  en: 61d4c28294981cb2
+  zh: c6283057defa8f95
+/winterhuan-dsh-agent-loop-paseo/known-limitations-and-deferred-work:
+  en: b548ccee18c0af90
+  zh: 28c460d219a205fc
+/winterhuan-dsh-agent-loop-paseo/known-limitations-and-deferred-work/dev-note:
+  en: f4f39977b0d6f406
+  zh: b21b2375594011a1

@@ -1,0 +1,7 @@
+node_modules/
+coverage/
+*.tsbuildinfo
+lib/**/*.map
+.artifacts/
+*.log
+.DS_Store
