@@ -8,6 +8,11 @@ export interface PaseoDaemonClientOptions {
     /** Default RPC request timeout in milliseconds (defaults to 30,000). */
     readonly rpcTimeoutMs?: number | undefined;
 }
+/** Normalize a daemon-level permission notification into the stream event consumed by the agent loop. */
+export declare function parsePaseoPermissionNotification(raw: unknown): {
+    readonly agentId: string;
+    readonly event: PaseoStreamEvent;
+} | undefined;
 /** Direct WebSocket client talking to Paseo's local daemon without spawning CLI subprocesses. */
 export declare class PaseoDaemonClient implements PaseoDaemonTransport {
     private readonly options;
@@ -18,8 +23,12 @@ export declare class PaseoDaemonClient implements PaseoDaemonTransport {
     private readonly pending;
     private readonly listeners;
     private readonly workspaceCache;
+    private timelineSubscriptionId;
+    private eventSubscriptionId;
+    private subscriptionSync;
     constructor(options?: PaseoDaemonClientOptions);
     private ensureConnected;
+    private emitAgentEvent;
     private rpc;
     private extractPayload;
     listProviders(signal?: AbortSignal): Promise<readonly PaseoProviderInfo[]>;
@@ -34,6 +43,7 @@ export declare class PaseoDaemonClient implements PaseoDaemonTransport {
     respondPermission(agentId: string, requestId: string, allow: boolean, optionId?: string, signal?: AbortSignal): Promise<void>;
     subscribeAgent(agentId: string, listener: (event: PaseoStreamEvent) => void): Promise<() => void>;
     private syncSubscriptions;
+    private releaseSubscription;
     dispose(): Promise<void>;
 }
 //# sourceMappingURL=daemon-client.d.ts.map

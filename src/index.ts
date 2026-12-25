@@ -35,7 +35,7 @@ import { DshToolMcpBridge } from './mcp-bridge.ts'
 import { PaseoAgent, type PaseoBindingStore, type PaseoSessionBinding } from './paseo-agent.ts'
 import { isRecord, readString, type PaseoDaemonTransport } from './protocol.ts'
 
-export { PaseoDaemonClient, type PaseoDaemonClientOptions } from './daemon-client.ts'
+export { PaseoDaemonClient, parsePaseoPermissionNotification, type PaseoDaemonClientOptions } from './daemon-client.ts'
 export { DshToolMcpBridge, type AgentMcpBinding, type McpToolCallOutcome, type McpToolDescriptor } from './mcp-bridge.ts'
 export { inboxProjectionDefinition, PaseoInbox, type InboxProjectionState } from './inbox.ts'
 export { PaseoLlmAdapter, type PaseoLlmAdapterOptions } from './llm-adapter.ts'

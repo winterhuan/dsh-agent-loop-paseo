@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import {
   inferContextWindow,
   isRecord,
+  parsePaseoPermissionRequest,
   parsePaseoStreamEvent,
   readString,
   type PaseoCreateAgentParams,
@@ -33,6 +34,15 @@ interface PendingRpc {
   readonly timer: ReturnType<typeof setTimeout>
 }
 
+/** Normalize a daemon-level permission notification into the stream event consumed by the agent loop. */
+export function parsePaseoPermissionNotification(raw: unknown): { readonly agentId: string; readonly event: PaseoStreamEvent } | undefined {
+  if (!isRecord(raw) || raw.type !== 'agent_permission_request' || !isRecord(raw.payload)) return undefined
+  const agentId = readString(raw.payload, 'agentId')
+  const request = parsePaseoPermissionRequest(raw.payload.request)
+  if (!agentId || !request) return undefined
+  return { agentId, event: { type: 'permission_requested', request } }
+}
+
 function resolveDaemonWsUrl(options: PaseoDaemonClientOptions): string {
   if (options.url) return options.url
   const home = options.paseoHome ?? join(homedir(), '.paseo')
@@ -54,6 +64,9 @@ export class PaseoDaemonClient implements PaseoDaemonTransport {
   private readonly pending = new Map<string, PendingRpc>()
   private readonly listeners = new Map<string, Set<(event: PaseoStreamEvent) => void>>()
   private readonly workspaceCache = new Map<string, string>()
+  private timelineSubscriptionId: string | undefined
+  private eventSubscriptionId: string | undefined
+  private subscriptionSync: Promise<void> = Promise.resolve()
 
   constructor(private readonly options: PaseoDaemonClientOptions = {}) {
     this.rpcTimeoutMs = options.rpcTimeoutMs ?? 30_000
@@ -128,6 +141,12 @@ export class PaseoDaemonClient implements PaseoDaemonTransport {
           return
         }
 
+        if (msg.type === 'agent_permission_request') {
+          const notification = parsePaseoPermissionNotification(msg)
+          if (notification) this.emitAgentEvent(notification.agentId, notification.event)
+          return
+        }
+
         const reqId = readString(msg, 'requestId') ?? (payload ? readString(payload, 'requestId') : undefined)
         if (reqId && this.pending.has(reqId)) {
           const entry = this.pending.get(reqId)!
@@ -140,13 +159,9 @@ export class PaseoDaemonClient implements PaseoDaemonTransport {
         if (msg.type === 'agent_stream' && payload) {
           const agentId = readString(payload, 'agentId')
           if (!agentId) return
-          const subs = this.listeners.get(agentId)
-          if (!subs || subs.size === 0) return
           const streamEvent = parsePaseoStreamEvent(payload.event)
           if (!streamEvent) return
-          for (const listener of [...subs]) {
-            try { listener(streamEvent) } catch { /* isolate subscriber errors */ }
-          }
+          this.emitAgentEvent(agentId, streamEvent)
         }
       })
 
@@ -156,6 +171,8 @@ export class PaseoDaemonClient implements PaseoDaemonTransport {
 
       socket.addEventListener('close', closeEvent => {
         if (this.ws === socket) this.ws = undefined
+        this.timelineSubscriptionId = undefined
+        this.eventSubscriptionId = undefined
         fail(new Error(`Paseo daemon closed connection (${closeEvent.code}: ${closeEvent.reason || 'closed'})`))
         for (const [id, entry] of this.pending) {
           clearTimeout(entry.timer)
@@ -175,6 +192,14 @@ export class PaseoDaemonClient implements PaseoDaemonTransport {
       return await job
     } finally {
       if (this.connecting === job) this.connecting = undefined
+    }
+  }
+
+  private emitAgentEvent(agentId: string, event: PaseoStreamEvent): void {
+    const subs = this.listeners.get(agentId)
+    if (!subs || subs.size === 0) return
+    for (const listener of [...subs]) {
+      try { listener(event) } catch { /* isolate subscriber errors */ }
     }
   }
 
@@ -424,15 +449,48 @@ export class PaseoDaemonClient implements PaseoDaemonTransport {
   }
 
   private async syncSubscriptions(): Promise<void> {
-    if (this.disposed) return
-    const agentIds = [...this.listeners.keys()]
-    const response = await this.rpc('agent.timeline.set_subscription.request', { agentIds }, undefined, 10_000)
-    this.extractPayload(response, 'agent.timeline.set_subscription')
+    const run = this.subscriptionSync.then(async () => {
+      if (this.disposed) return
+      const agentIds = [...this.listeners.keys()]
+      if (agentIds.length === 0) {
+        await this.releaseSubscription('timeline')
+        await this.releaseSubscription('events')
+        return
+      }
+
+      await this.releaseSubscription('timeline')
+      const timelineResponse = await this.rpc('agent.timeline.set_subscription.request', { agentIds }, undefined, 10_000)
+      this.timelineSubscriptionId = readString(this.extractPayload(timelineResponse, 'agent.timeline.set_subscription'), 'subscriptionId')
+
+      if (!this.eventSubscriptionId) {
+        const eventResponse = await this.rpc('session.events.set_subscription.request', {
+          events: ['agent_permission_request', 'agent_permission_resolved'],
+        }, undefined, 10_000)
+        this.eventSubscriptionId = readString(this.extractPayload(eventResponse, 'session.events.set_subscription'), 'subscriptionId')
+      }
+    })
+    this.subscriptionSync = run.catch(() => undefined)
+    await run
+  }
+
+  private async releaseSubscription(kind: 'timeline' | 'events'): Promise<void> {
+    const id = kind === 'timeline' ? this.timelineSubscriptionId : this.eventSubscriptionId
+    if (!id) return
+    if (kind === 'timeline') this.timelineSubscriptionId = undefined
+    else this.eventSubscriptionId = undefined
+    try {
+      const response = await this.rpc('subscription.release.request', { subscriptionId: id }, undefined, 10_000)
+      this.extractPayload(response, `subscription.release(${kind})`)
+    } catch {
+      // A closed daemon connection already releases all source-owned subscriptions.
+    }
   }
 
   async dispose(): Promise<void> {
     this.disposed = true
     this.listeners.clear()
+    this.timelineSubscriptionId = undefined
+    this.eventSubscriptionId = undefined
     for (const [id, entry] of this.pending) {
       clearTimeout(entry.timer)
       entry.reject(new Error('Paseo daemon client disposed'))

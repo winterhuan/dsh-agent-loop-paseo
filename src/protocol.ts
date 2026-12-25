@@ -119,6 +119,30 @@ export interface PaseoPermissionRequest {
   readonly options?: readonly { readonly id: string; readonly label: string; readonly behavior: 'allow' | 'deny' }[] | undefined
 }
 
+/** Parse the permission request payload emitted by the Paseo daemon. */
+export function parsePaseoPermissionRequest(raw: unknown): PaseoPermissionRequest | undefined {
+  if (!isRecord(raw)) return undefined
+  const requestId = readString(raw, 'requestId') ?? readString(raw, 'id')
+  if (!requestId) return undefined
+  const rawOptions = Array.isArray(raw.actions) ? raw.actions : []
+  const options: Array<{ readonly id: string; readonly label: string; readonly behavior: 'allow' | 'deny' }> = []
+  for (const entry of rawOptions) {
+    if (!isRecord(entry)) continue
+    const id = readString(entry, 'id')
+    const label = readString(entry, 'label')
+    const behavior = entry.behavior
+    if (!id || !label || (behavior !== 'allow' && behavior !== 'deny')) continue
+    options.push({ id, label, behavior })
+  }
+  return {
+    requestId,
+    title: readString(raw, 'title'),
+    description: readString(raw, 'description') ?? readString(raw, 'message'),
+    toolName: readString(raw, 'toolName') ?? readString(raw, 'name'),
+    ...(options.length > 0 ? { options } : {}),
+  }
+}
+
 /** Normalized subset of Paseo `agent_stream` events consumed by {@link PaseoAgent}. */
 export type PaseoStreamEvent =
   | { readonly type: 'turn_started'; readonly turnId?: string | undefined }
@@ -265,26 +289,11 @@ export function parsePaseoStreamEvent(raw: unknown): PaseoStreamEvent | undefine
     return { type: 'turn_canceled', turnId: readString(raw, 'turnId'), reason: readString(raw, 'reason') }
   }
   if (type === 'permission_requested') {
-    const req = isRecord(raw.request) ? raw.request : raw
-    const requestId = readString(req, 'requestId') ?? readString(req, 'id')
-    if (!requestId) return undefined
-    const rawOpts = Array.isArray(req.actions) ? req.actions : []
-    const options: Array<{ readonly id: string; readonly label: string; readonly behavior: 'allow' | 'deny' }> = []
-    for (const entry of rawOpts) {
-      if (!isRecord(entry)) continue
-      const id = readString(entry, 'id'), label = readString(entry, 'label'), behavior = entry.behavior
-      if (!id || !label || (behavior !== 'allow' && behavior !== 'deny')) continue
-      options.push({ id, label, behavior })
-    }
+    const request = parsePaseoPermissionRequest(isRecord(raw.request) ? raw.request : raw)
+    if (!request) return undefined
     return {
       type: 'permission_requested',
-      request: {
-        requestId,
-        title: readString(req, 'title'),
-        description: readString(req, 'description') ?? readString(req, 'message'),
-        toolName: readString(req, 'toolName') ?? readString(req, 'name'),
-        ...(options.length > 0 ? { options } : {}),
-      },
+      request,
     }
   }
   if (type === 'timeline' && isRecord(raw.item)) {
