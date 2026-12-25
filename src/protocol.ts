@@ -119,7 +119,11 @@ export interface PaseoPermissionRequest {
   readonly options?: readonly { readonly id: string; readonly label: string; readonly behavior: 'allow' | 'deny' }[] | undefined
 }
 
-/** Parse the permission request payload emitted by the Paseo daemon. */
+/**
+ * Parse the permission request payload emitted by the Paseo daemon.
+ * @param raw - Untrusted daemon permission payload.
+ * @returns The normalized permission request, or `undefined` when required fields are absent.
+ */
 export function parsePaseoPermissionRequest(raw: unknown): PaseoPermissionRequest | undefined {
   if (!isRecord(raw)) return undefined
   const requestId = readString(raw, 'requestId') ?? readString(raw, 'id')

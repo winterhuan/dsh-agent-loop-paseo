@@ -108,7 +108,11 @@ export interface PaseoPermissionRequest {
         readonly behavior: 'allow' | 'deny';
     }[] | undefined;
 }
-/** Parse the permission request payload emitted by the Paseo daemon. */
+/**
+ * Parse the permission request payload emitted by the Paseo daemon.
+ * @param raw - Untrusted daemon permission payload.
+ * @returns The normalized permission request, or `undefined` when required fields are absent.
+ */
 export declare function parsePaseoPermissionRequest(raw: unknown): PaseoPermissionRequest | undefined;
 /** Normalized subset of Paseo `agent_stream` events consumed by {@link PaseoAgent}. */
 export type PaseoStreamEvent = {

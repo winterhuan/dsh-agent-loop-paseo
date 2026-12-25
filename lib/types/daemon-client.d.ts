@@ -8,12 +8,20 @@ export interface PaseoDaemonClientOptions {
     /** Default RPC request timeout in milliseconds (defaults to 30,000). */
     readonly rpcTimeoutMs?: number | undefined;
 }
-/** Normalize a daemon-level permission notification into the stream event consumed by the agent loop. */
+/**
+ * Normalize a daemon-level permission notification into the stream event consumed by the agent loop.
+ * @param raw - Untrusted daemon notification payload.
+ * @returns The target agent and normalized permission event, or `undefined` for unrelated payloads.
+ */
 export declare function parsePaseoPermissionNotification(raw: unknown): {
     readonly agentId: string;
     readonly event: PaseoStreamEvent;
 } | undefined;
-/** Decode text and binary WebSocket message payloads emitted by different Node WebSocket runtimes. */
+/**
+ * Decode text and binary WebSocket message payloads emitted by different Node WebSocket runtimes.
+ * @param data - WebSocket message data supplied by the runtime.
+ * @returns Decoded UTF-8 text, or `undefined` when the payload is unsupported.
+ */
 export declare function readPaseoWebSocketText(data: unknown): Promise<string | undefined>;
 /** Direct WebSocket client talking to Paseo's local daemon without spawning CLI subprocesses. */
 export declare class PaseoDaemonClient implements PaseoDaemonTransport {

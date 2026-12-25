@@ -34,7 +34,11 @@ interface PendingRpc {
   readonly timer: ReturnType<typeof setTimeout>
 }
 
-/** Normalize a daemon-level permission notification into the stream event consumed by the agent loop. */
+/**
+ * Normalize a daemon-level permission notification into the stream event consumed by the agent loop.
+ * @param raw - Untrusted daemon notification payload.
+ * @returns The target agent and normalized permission event, or `undefined` for unrelated payloads.
+ */
 export function parsePaseoPermissionNotification(raw: unknown): { readonly agentId: string; readonly event: PaseoStreamEvent } | undefined {
   if (!isRecord(raw) || raw.type !== 'agent_permission_request' || !isRecord(raw.payload)) return undefined
   const agentId = readString(raw.payload, 'agentId')
@@ -43,7 +47,11 @@ export function parsePaseoPermissionNotification(raw: unknown): { readonly agent
   return { agentId, event: { type: 'permission_requested', request } }
 }
 
-/** Decode text and binary WebSocket message payloads emitted by different Node WebSocket runtimes. */
+/**
+ * Decode text and binary WebSocket message payloads emitted by different Node WebSocket runtimes.
+ * @param data - WebSocket message data supplied by the runtime.
+ * @returns Decoded UTF-8 text, or `undefined` when the payload is unsupported.
+ */
 export async function readPaseoWebSocketText(data: unknown): Promise<string | undefined> {
   if (typeof data === 'string') return data
   if (data instanceof ArrayBuffer) return new TextDecoder().decode(new Uint8Array(data))
