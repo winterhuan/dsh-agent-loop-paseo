@@ -63,6 +63,8 @@ The loop passes assembled system instructions to Paseo, forwards image attachmen
 
 DSH sessions in the same directory can share a Paseo workspace. Each session has its own agent binding. Paseo determines the project that owns the workspace. If Paseo reports that the saved workspace ID is missing, the plugin retries agent creation once using the original DSH session directory and records the returned workspace ID. Timeouts and other errors do not trigger a retry.
 
+Session titles and context compaction share one background workspace named `DSH auxiliary` per daemon. Paseo manages its directory without registering a project. Each request runs in a separate background agent with tools disabled. The plugin archives that agent when the stream closes. Archiving the workspace lets the next request create a replacement. The daemon must support projectless workspaces, background workspaces and agents, and workspace creation receipts. If any capability is missing, the auxiliary request fails without creating a visible project.
+
 ### Verify the package
 
 Run the package checks from this directory:
@@ -73,7 +75,7 @@ pnpm run build
 pnpm run test
 ```
 
-For browser behavior, install the local build into an isolated DSH profile, restart the process, hard-refresh the Web client, and exercise a normal answer, a Student tool, an approval card, an image message, and both same-provider and cross-provider model changes.
+For browser tests, run a separate Paseo daemon and set `agent-loop-paseo.config.paseoHome` in the isolated DSH profile to its temporary home. Install the local build, restart the test process and hard-refresh the Web client. Create two sessions in the same directory and check that both get titles while only the conversation project appears. Also exercise a normal answer, a Student tool, an approval card, an image message and both same-provider and cross-provider model changes.
 
 -----
 

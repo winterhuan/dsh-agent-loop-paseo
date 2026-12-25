@@ -93,6 +93,10 @@ export interface PaseoCreateAgentParams {
   readonly env?: Record<string, string> | undefined
 }
 
+/** Single-turn helpers have no caller-supplied directory, workspace, MCP servers or initial prompt. */
+export type PaseoAuxiliaryAgentParams = Pick<PaseoCreateAgentParams,
+  'provider' | 'model' | 'thinkingOptionId' | 'modeId' | 'title' | 'toolPolicy'>
+
 /** Result returned by `create_agent_request`. */
 export interface PaseoCreatedAgent {
   readonly id: string
@@ -177,6 +181,8 @@ export interface PaseoDaemonTransport {
   ensureWorkspace(cwd: string, signal?: AbortSignal): Promise<string | undefined>
   /** Create a new Paseo agent and optionally start its first turn. */
   createAgent(params: PaseoCreateAgentParams, signal?: AbortSignal): Promise<PaseoCreatedAgent>
+  /** Start a fresh helper in the daemon's shared, projectless background workspace. */
+  createAuxiliaryAgent(params: PaseoAuxiliaryAgentParams, signal?: AbortSignal): Promise<PaseoCreatedAgent>
   /** Send a follow-up, steer, or interrupt message to an existing Paseo agent. */
   sendMessage(agentId: string, text: string, behavior: 'queue' | 'steer' | 'interrupt', signal?: AbortSignal, images?: readonly PaseoImage[]): Promise<void>
   /** Cancel an in-flight Paseo turn without archiving the agent. */

@@ -1,6 +1,6 @@
 {
   "name": "@winterhuan/dsh-agent-loop-paseo",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Paseo-backed agent-loop plugin replacing dsh-agent-loop per profile with local DSH MCP tool bridging",
   "license": "MIT",
   "type": "module",

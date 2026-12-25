@@ -1,7 +1,4 @@
 /** DSH `ctx.llm` adapter exposing live Paseo providers/models with context windows, reasoning options, and single-turn `stream()`. */
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import {
   LlmAdapter,
@@ -166,7 +163,6 @@ export class PaseoLlmAdapter extends LlmAdapter {
     const signal = options.signal
     signal?.throwIfAborted()
 
-    const scratch = mkdtempSync(join(tmpdir(), 'dsh-paseo-aux-'))
     let agentId: string | undefined
     let unsubscribe: (() => void) | undefined
 
@@ -195,9 +191,8 @@ export class PaseoLlmAdapter extends LlmAdapter {
 
     try {
       const info = this.getProviderInfo(bare)
-      const created = await this.daemon.createAgent({
+      const created = await this.daemon.createAuxiliaryAgent({
         provider: bare,
-        cwd: scratch,
         model,
         ...(options.reasoningEffort ? { thinkingOptionId: String(options.reasoningEffort) } : {}),
         modeId: defaultModeForProvider(bare, info?.modes),
@@ -205,6 +200,7 @@ export class PaseoLlmAdapter extends LlmAdapter {
         toolPolicy: { preapproved: [], unmatched: 'deny', denyMessage: 'Auxiliary completion only.' },
       }, signal)
       agentId = created.id
+      signal?.throwIfAborted()
       unsubscribe = await this.daemon.subscribeAgent(agentId, push)
       // Creation must not carry a prompt: Paseo may start emitting the first
       // turn before the subscription is installed. Send only after the live
@@ -260,7 +256,6 @@ export class PaseoLlmAdapter extends LlmAdapter {
       signal?.removeEventListener('abort', onAbort)
       unsubscribe?.()
       if (agentId) await this.daemon.archiveAgent(agentId).catch(() => undefined)
-      rmSync(scratch, { recursive: true, force: true })
     }
   }
 }

@@ -9,6 +9,7 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import UserQuestions from '@deepseek-ai/dsh-user-questions'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import PaseoAgentLoop, {
+  type PaseoAuxiliaryAgentParams,
   type PaseoCreateAgentParams,
   type PaseoCreatedAgent,
   type PaseoDaemonTransport,
@@ -58,6 +59,10 @@ class MockPaseoDaemon implements PaseoDaemonTransport {
 
   async ensureWorkspace(cwd: string) {
     return `ws:${cwd}`
+  }
+
+  async createAuxiliaryAgent(params: PaseoAuxiliaryAgentParams): Promise<PaseoCreatedAgent> {
+    return this.createAgent({ ...params, cwd: '/managed/helpers', workspaceId: 'ws-aux' })
   }
 
   async createAgent(params: PaseoCreateAgentParams): Promise<PaseoCreatedAgent> {
@@ -144,8 +149,8 @@ it('registers paseo:<provider> catalog with contextWindow, reasoning efforts, an
     if (chunk.type === 'text-delta') text += chunk.text
   }
   expect(text).toBe('Title: Fractions')
-  // Ephemeral auxiliary agent is archived after stream finishes
-  expect(daemon.archived).toHaveLength(1)
+  expect(daemon.created[0]?.params).toMatchObject({ workspaceId: 'ws-aux', toolPolicy: { unmatched: 'deny' } })
+  expect(daemon.archived).toEqual(['paseo-agent-1'])
 })
 
 it('executes DSH tools via loopback HTTP MCP, preserves presentationMeta, passes TokenMeter, and handles all 3 model switches without archiving on dispose', async () => {

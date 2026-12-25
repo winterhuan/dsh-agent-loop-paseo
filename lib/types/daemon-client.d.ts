@@ -1,4 +1,4 @@
-import { type PaseoCreateAgentParams, type PaseoCreatedAgent, type PaseoDaemonTransport, type PaseoModelInfo, type PaseoProviderInfo, type PaseoStreamEvent, type PaseoImage } from './protocol.ts';
+import { type PaseoAuxiliaryAgentParams, type PaseoCreateAgentParams, type PaseoCreatedAgent, type PaseoDaemonTransport, type PaseoModelInfo, type PaseoProviderInfo, type PaseoStreamEvent, type PaseoImage } from './protocol.ts';
 /** Connection options for {@link PaseoDaemonClient}. */
 export interface PaseoDaemonClientOptions {
     /** Explicit WebSocket URL (e.g. `ws://127.0.0.1:6767/ws`). When omitted, read from `paseoHome/paseo.pid`. */
@@ -33,6 +33,9 @@ export declare class PaseoDaemonClient implements PaseoDaemonTransport {
     private readonly pending;
     private readonly listeners;
     private readonly workspaceCache;
+    private supportsAuxiliaryWorkspace;
+    private auxiliaryWorkspace;
+    private auxiliaryGeneration;
     private timelineSubscriptionId;
     private eventSubscriptionId;
     private subscriptionSync;
@@ -45,6 +48,9 @@ export declare class PaseoDaemonClient implements PaseoDaemonTransport {
     listModels(provider: string, cwd?: string, signal?: AbortSignal): Promise<readonly PaseoModelInfo[]>;
     ensureWorkspace(cwd: string, signal?: AbortSignal): Promise<string | undefined>;
     createAgent(params: PaseoCreateAgentParams, signal?: AbortSignal): Promise<PaseoCreatedAgent>;
+    private openAuxiliaryWorkspace;
+    createAuxiliaryAgent(params: PaseoAuxiliaryAgentParams, signal?: AbortSignal): Promise<PaseoCreatedAgent>;
+    private readCreatedAgent;
     sendMessage(agentId: string, text: string, behavior: 'queue' | 'steer' | 'interrupt', signal?: AbortSignal, images?: readonly PaseoImage[]): Promise<void>;
     cancelAgent(agentId: string, signal?: AbortSignal): Promise<void>;
     archiveAgent(agentId: string, signal?: AbortSignal): Promise<void>;

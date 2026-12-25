@@ -9,6 +9,7 @@ import {
   parsePaseoPermissionRequest,
   parsePaseoStreamEvent,
   readString,
+  type PaseoAuxiliaryAgentParams,
   type PaseoCreateAgentParams,
   type PaseoCreatedAgent,
   type PaseoDaemonTransport,
@@ -32,6 +33,11 @@ interface PendingRpc {
   readonly resolve: (message: Record<string, unknown>) => void
   readonly reject: (error: Error) => void
   readonly timer: ReturnType<typeof setTimeout>
+}
+
+interface AuxiliaryWorkspace {
+  readonly id: string
+  readonly cwd: string
 }
 
 function rpcError(msg: Record<string, unknown>): string | undefined {
@@ -94,6 +100,9 @@ export class PaseoDaemonClient implements PaseoDaemonTransport {
   private readonly pending = new Map<string, PendingRpc>()
   private readonly listeners = new Map<string, Set<(event: PaseoStreamEvent) => void>>()
   private readonly workspaceCache = new Map<string, string>()
+  private supportsAuxiliaryWorkspace = false
+  private auxiliaryWorkspace: Promise<AuxiliaryWorkspace> | undefined
+  private auxiliaryGeneration = 0
   private timelineSubscriptionId: string | undefined
   private eventSubscriptionId: string | undefined
   private subscriptionSync: Promise<void> = Promise.resolve()
@@ -140,7 +149,7 @@ export class PaseoDaemonClient implements PaseoDaemonTransport {
           clientId: `dsh-agent-loop-${randomUUID()}`,
           clientType: 'cli',
           protocolVersion: 1,
-          capabilities: { all_providers: true, selective_agent_timeline: true },
+          capabilities: { all_providers: true, selective_agent_timeline: true, projectless_workspaces: true },
         }))
       })
 
@@ -165,6 +174,9 @@ export class PaseoDaemonClient implements PaseoDaemonTransport {
 
         if (msg.type === 'status' && payload?.status === 'server_info') {
           if (!settled) {
+            const features = payload.features
+            this.supportsAuxiliaryWorkspace = isRecord(features) && features.projectlessWorkspaces === true &&
+              features.backgroundWorkspaces === true && features.backgroundAgents === true && features.workspaceRequestReceipts === true
             settled = true
             clearTimeout(handshakeTimer)
             this.ws = socket
@@ -202,7 +214,11 @@ export class PaseoDaemonClient implements PaseoDaemonTransport {
       })
 
       socket.addEventListener('close', closeEvent => {
-        if (this.ws === socket) this.ws = undefined
+        if (this.ws === socket) {
+          this.ws = undefined
+          this.auxiliaryWorkspace = undefined
+          this.auxiliaryGeneration = 0
+        }
         this.timelineSubscriptionId = undefined
         this.eventSubscriptionId = undefined
         fail(new Error(`Paseo daemon closed connection (${closeEvent.code}: ${closeEvent.reason || 'closed'})`))
@@ -403,16 +419,86 @@ export class PaseoDaemonClient implements PaseoDaemonTransport {
       workspaceId = undefined
       response = await create()
     }
-    const payload = this.extractPayload(response, `create_agent(${params.provider})`)
+    return this.readCreatedAgent(response, params, workspaceId, params.cwd)
+  }
+
+  private async openAuxiliaryWorkspace(): Promise<AuxiliaryWorkspace> {
+    await this.ensureConnected()
+    if (!this.supportsAuxiliaryWorkspace) {
+      throw new Error('DSH helpers require a Paseo daemon with projectless background workspaces, background agents and creation receipts')
+    }
+
+    // Paseo replays a durable receipt across processes. Archived managed directories leave a receipt behind.
+    const deadline = AbortSignal.timeout(this.rpcTimeoutMs)
+    for (;;) {
+      const response = await this.rpc('workspace.create.request', {
+        source: { kind: 'managed_directory' },
+        title: 'DSH auxiliary',
+        background: true,
+        idempotencyKey: `dsh-agent-loop-paseo:auxiliary:v1:${this.auxiliaryGeneration}`,
+      }, deadline)
+      const payload = isRecord(response.payload) ? response.payload : response
+      // A fresh provisioning failure includes its creation record. Only advance past a missing prior receipt target.
+      const error = rpcError(response)
+      if (!payload.creation && (payload.errorCode === 'directory_not_found' || error === 'Previously created workspace no longer exists')) {
+        this.auxiliaryGeneration++
+        continue
+      }
+      const { workspace } = this.extractPayload(response, 'workspace.create')
+      if (!isRecord(workspace) || workspace.background !== true || workspace.projectId !== null) {
+        throw new Error('Paseo did not return a projectless background workspace for DSH helpers')
+      }
+      const id = readString(workspace, 'id')
+      const cwd = readString(workspace, 'workspaceDirectory')
+      if (!id || !cwd) throw new Error('Paseo auxiliary workspace is missing its ID or directory')
+      return { id, cwd }
+    }
+  }
+
+  async createAuxiliaryAgent(params: PaseoAuxiliaryAgentParams, signal?: AbortSignal): Promise<PaseoCreatedAgent> {
+    for (let attempt = 0; ; attempt++) {
+      signal?.throwIfAborted()
+      // Canceling one stream must leave concurrent callers' workspace initialization intact.
+      const pending = this.auxiliaryWorkspace ??= this.openAuxiliaryWorkspace()
+      const workspace = await pending.catch(error => {
+        if (this.auxiliaryWorkspace === pending) this.auxiliaryWorkspace = undefined
+        throw error
+      })
+      signal?.throwIfAborted()
+      // Keep the response on cancellation so the stream's finally block can archive the agent.
+      const response = await this.rpc('create_agent_request', {
+        config: { ...params, cwd: workspace.cwd },
+        workspaceId: workspace.id,
+        background: true,
+      })
+      if (rpcError(response) === `Workspace ${workspace.id} not found`) {
+        if (this.auxiliaryWorkspace === pending) {
+          this.auxiliaryWorkspace = undefined
+          this.auxiliaryGeneration++
+        }
+        if (attempt === 0) continue
+      }
+      return this.readCreatedAgent(response, params, workspace.id)
+    }
+  }
+
+  private readCreatedAgent(
+    response: Record<string, unknown>,
+    params: Pick<PaseoCreateAgentParams, 'provider' | 'model'>,
+    workspaceId?: string,
+    cacheCwd?: string,
+  ): PaseoCreatedAgent {
+    const { provider } = params
+    const payload = this.extractPayload(response, `create_agent(${provider})`)
     const agent = isRecord(payload.agent) ? payload.agent : payload
     const id = readString(agent, 'id') ?? readString(payload, 'agentId')
-    if (!id) throw new Error(`Paseo create_agent(${params.provider}) returned no agent ID`)
+    if (!id) throw new Error(`Paseo create_agent(${provider}) returned no agent ID`)
     const resolvedWsId = readString(agent, 'workspaceId') ?? readString(payload, 'workspaceId')
-    if (resolvedWsId) this.workspaceCache.set(params.cwd, resolvedWsId)
+    if (resolvedWsId && cacheCwd) this.workspaceCache.set(cacheCwd, resolvedWsId)
     const caps = isRecord(agent.capabilities) ? agent.capabilities : undefined
     return {
       id,
-      provider: readString(agent, 'provider') ?? params.provider,
+      provider: readString(agent, 'provider') ?? provider,
       model: readString(agent, 'model') ?? params.model,
       workspaceId: resolvedWsId ?? workspaceId,
       supportsAppendSystemPrompt: typeof caps?.supportsAppendSystemPrompt === 'boolean' ? caps.supportsAppendSystemPrompt : undefined,

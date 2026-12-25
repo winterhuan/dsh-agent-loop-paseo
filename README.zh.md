@@ -63,6 +63,8 @@ Paseo Provider 以 `paseo:<provider>` 暴露。DSH Student profile 独占这些�
 
 同一目录下的多个 DSH 会话可以共用一个 Paseo 工作区，每个会话单独绑定自己的 agent。工作区所属的项目由 Paseo 决定。如果 Paseo 明确报告保存的工作区 ID 不存在，插件会用 DSH 会话的原目录重试创建 agent 一次，并记录 Paseo 返回的新工作区 ID。超时和其他错误不会触发重试。
 
+生成会话标题和压缩上下文时，每个 daemon 共用一个名为 `DSH auxiliary` 的后台工作区。Paseo 托管该目录，不为它登记项目。每次请求都使用单独的后台 agent，禁用工具，插件在流结束时归档该 agent。手动归档工作区后，下次请求会重建工作区。daemon 需要支持无所属项目的工作区、后台工作区和 agent，以及工作区创建回执。缺少任一能力时，辅助请求会报错，不会创建可见项目。
+
 ### 验证此包
 
 在此目录运行包检查：
@@ -73,7 +75,7 @@ pnpm run build
 pnpm run test
 ```
 
-对于浏览器行为，请将本地构建安装到隔离 DSH profile，重启进程并硬刷新 Web 客户端，然后依次验证普通回答、Student 工具、审批卡、图片消息，以及同 Provider 和跨 Provider 的模型切换。
+浏览器测试使用单独的 Paseo daemon，将隔离 DSH profile 的 `agent-loop-paseo.config.paseoHome` 指向该实例的临时目录。安装本地构建，重启测试进程并硬刷新 Web 客户端。在同一目录新建两个会话，确认两者均生成标题，且 Paseo 只显示对话所在的项目。另需验证普通回答、Student 工具、审批卡、图片消息，以及同 Provider 和跨 Provider 的模型切换。
 
 -----
 
