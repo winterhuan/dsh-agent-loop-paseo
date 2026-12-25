@@ -61,6 +61,8 @@ Paseo Provider 以 `paseo:<provider>` 暴露。DSH Student profile 独占这些�
 
 循环会把组装后的系统指令传给 Paseo，将图片附件转成 Base64 负载，把 Paseo 权限请求映射到 DSH `userQuestions`，并将 Provider 用量记录为 DSH assistant 用量。同一 Provider 的模型和思考等级变化使用 daemon RPC；跨 Provider 变化会归档旧 Paseo agent，并用近期 DSH 消息的有界文本启动新 agent。
 
+同一目录下的多个 DSH 会话可以共用一个 Paseo 工作区，每个会话单独绑定自己的 agent。工作区所属的项目由 Paseo 决定。如果 Paseo 明确报告保存的工作区 ID 不存在，插件会用 DSH 会话的原目录重试创建 agent 一次，并记录 Paseo 返回的新工作区 ID。超时和其他错误不会触发重试。
+
 ### 验证此包
 
 在此目录运行包检查：
@@ -97,7 +99,7 @@ DSH 请求包含组装后的系统提示、用户和会话消息、可见的 Stu
 
 #### KV Cache effect
 
-同一会话的 Paseo agent 会保留 Provider 侧历史，因此可能复用 Provider 自己的缓存。跨 Provider 切换会从近期 DSH 消息重建有界的文本接续上下文，所以切换 Provider 后不保证继续命中缓存。
+同一会话的 Paseo agent 会保留 Provider 侧历史，因此可能复用 Provider 自己的缓存。切换 Provider 时，新 agent 会收到当前系统指令、最新的 DSH 技能清单和最近 12,000 个字符的对话。历史中的系统消息、开发者消息和技能清单不占用这 12,000 个字符。能否复用缓存取决于新的 Provider。
 
 ## 已知限制与延后工作
 

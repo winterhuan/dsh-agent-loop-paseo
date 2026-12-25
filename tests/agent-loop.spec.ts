@@ -15,6 +15,12 @@ import PaseoAgentLoop, {
   type PaseoStreamEvent,
 } from '../src/index.ts'
 
+declare module '@deepseek-ai/dsh-llm' {
+  interface MessageSourceMap {
+    'test-catalog': { kind: 'test-catalog'; form: 'catalog' }
+  }
+}
+
 class MockPaseoDaemon implements PaseoDaemonTransport {
   private counter = 0
   readonly created: Array<{ id: string; params: PaseoCreateAgentParams }> = []
@@ -256,6 +262,46 @@ it('executes DSH tools via loopback HTTP MCP, preserves presentationMeta, passes
   const archivedBeforeDispose = daemon.archived.length
   await handle.dispose()
   expect(daemon.archived).toHaveLength(archivedBeforeDispose)
+})
+
+it('keeps the prior user turn and one full catalog across provider switches', async () => {
+  const { ctx, daemon } = await setupFixture()
+  const catalog = 'Available skills '.repeat(800)
+  ctx.on('agent/pre-step', async ({ turn }, next) => {
+    const decision = await next()
+    if (turn === 2 || decision.kind === 'reject') return decision
+    return { ...decision, messages: [...decision.messages, createUserMessage({
+      source: { kind: 'test-catalog', form: 'catalog' },
+      content: [{ type: 'text', text: turn === 1 ? catalog : 'Replacement catalog' }],
+    })] }
+  })
+  const handle = await ctx.agents.create({
+    sessionId: SessionId('paseo-catalog-handoff'),
+    meta: { cwd: '/tmp/student-work' },
+    agentOptions: { provider: 'paseo:codebuddy-code', model: 'deepseek-v4.1-flash' },
+  })
+  daemon.onTurn = async agentId => {
+    daemon.emit(agentId, { type: 'assistant_delta', text: 'Understood.' })
+    daemon.emit(agentId, { type: 'turn_completed' })
+  }
+  const send = async (text: string) => {
+    handle.agent.followup(createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } }))
+    await handle.agent.whenIdle()
+  }
+  await send('Remember pinecone.')
+  expect(daemon.sent[0]?.text).toContain(catalog)
+  handle.agent.model.select({ provider: 'paseo:codex-dafeiyu', model: 'gpt-6.3-astra' })
+  await send('What did I ask you to remember?')
+  expect(daemon.sent[1]?.text).toContain('user: Remember pinecone.')
+  expect(daemon.sent[1]?.text).toContain('assistant: Understood.')
+  expect(daemon.sent[1]?.text.split(catalog)).toHaveLength(2)
+  expect(daemon.sent[1]?.text.split('[Previous Conversation Context]').at(-1)).not.toContain('Available skills')
+  handle.agent.model.select({ provider: 'paseo:codebuddy-code', model: 'deepseek-v4.1-flash' })
+  await send('Back to the first provider')
+  expect(daemon.sent[2]?.text).not.toContain('Available skills')
+  expect(daemon.sent[2]?.text.split('Replacement catalog')).toHaveLength(2)
+  expect(daemon.sent[2]?.text).toContain('user: Remember pinecone.')
+  await handle.dispose()
 })
 
 it('opens a follow-up DSH step when Paseo ends immediately after an MCP tool result', async () => {

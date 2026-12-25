@@ -135,9 +135,14 @@ async function extractPaseoImages(ctx: Context, messages: readonly UserMessage[]
   return images
 }
 
+function isCatalogMessage(message: Message): boolean {
+  return message.role === 'user' && 'form' in message.source && message.source.form === 'catalog'
+}
+
 function summarizeHistoryForHandoff(messages: readonly Message[], maxChars = 12_000): string {
   const lines: string[] = []
   for (const msg of messages) {
+    if (msg.role === 'system' || msg.role === 'developer' || isCatalogMessage(msg)) continue
     const texts: string[] = []
     for (const block of msg.content) {
       if (block.type === 'text' && block.text.trim()) texts.push(block.text.trim())
@@ -640,6 +645,9 @@ export class PaseoAgent implements Agent {
         const promptParts: string[] = []
         const inlineSystem = providerInfo?.supportsAppendSystemPrompt === false && systemText
         if (inlineSystem) promptParts.push(`[System Instructions]\n${systemText}`)
+        // DSH publishes a catalog only when it changes. Give a new agent the latest copy outside the history limit.
+        const catalog = decision.messages.some(isCatalogMessage) ? undefined : priorMessages.findLast(isCatalogMessage)
+        if (catalog?.role === 'user') promptParts.push(extractUserText([catalog]))
         if (handoff) promptParts.push(`[Previous Conversation Context]\n${handoff}`)
         promptParts.push(userPrompt)
         promptForSend = promptParts.join('\n\n')

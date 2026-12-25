@@ -83,6 +83,7 @@ export interface PaseoCreateAgentParams {
   readonly thinkingOptionId?: string | undefined
   readonly modeId?: string | undefined
   readonly title?: string | undefined
+  /** Preferred workspace for this cwd. If Paseo reports it missing, retry once by cwd. */
   readonly workspaceId?: string | undefined
   readonly systemPrompt?: string | undefined
   readonly mcpServers?: Record<string, PaseoHttpMcpServer> | undefined
@@ -172,7 +173,7 @@ export interface PaseoDaemonTransport {
   listProviders(signal?: AbortSignal): Promise<readonly PaseoProviderInfo[]>
   /** List advertised models for one bare Paseo provider ID. */
   listModels(provider: string, cwd?: string, signal?: AbortSignal): Promise<readonly PaseoModelInfo[]>
-  /** Reuse or create one Paseo workspace ID for the given working directory. */
+  /** Look up a workspace ID for the directory. An undefined result lets Paseo resolve it at creation. */
   ensureWorkspace(cwd: string, signal?: AbortSignal): Promise<string | undefined>
   /** Create a new Paseo agent and optionally start its first turn. */
   createAgent(params: PaseoCreateAgentParams, signal?: AbortSignal): Promise<PaseoCreatedAgent>

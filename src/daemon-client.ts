@@ -34,6 +34,11 @@ interface PendingRpc {
   readonly timer: ReturnType<typeof setTimeout>
 }
 
+function rpcError(msg: Record<string, unknown>): string | undefined {
+  const payload = isRecord(msg.payload) ? msg.payload : msg
+  return readString(payload, 'error') ?? readString(msg, 'error')
+}
+
 /**
  * Normalize a daemon-level permission notification into the stream event consumed by the agent loop.
  * @param raw - Untrusted daemon notification payload.
@@ -273,10 +278,9 @@ export class PaseoDaemonClient implements PaseoDaemonTransport {
   }
 
   private extractPayload(msg: Record<string, unknown>, context: string): Record<string, unknown> {
-    const payload = isRecord(msg.payload) ? msg.payload : msg
-    const error = readString(payload, 'error') ?? readString(msg, 'error')
+    const error = rpcError(msg)
     if (error) throw new Error(`Paseo ${context}: ${error}`)
-    return payload
+    return isRecord(msg.payload) ? msg.payload : msg
   }
 
   async listProviders(signal?: AbortSignal): Promise<readonly PaseoProviderInfo[]> {
@@ -355,10 +359,11 @@ export class PaseoDaemonClient implements PaseoDaemonTransport {
     try {
       const listed = await this.rpc('fetch_workspaces_request', {}, signal, 10_000)
       const payload = isRecord(listed.payload) ? listed.payload : listed
-      const workspaces = Array.isArray(payload.workspaces) ? payload.workspaces : []
+      const workspaces = Array.isArray(payload.entries) ? payload.entries : payload.workspaces
+      if (!Array.isArray(workspaces)) return undefined
       for (const item of workspaces) {
-        if (!isRecord(item)) continue
-        const wsPath = readString(item, 'path') ?? readString(item, 'cwd')
+        if (!isRecord(item) || item.archivedAt || item.archivingAt) continue
+        const wsPath = readString(item, 'workspaceDirectory') ?? readString(item, 'path') ?? readString(item, 'cwd')
         const wsId = readString(item, 'id') ?? readString(item, 'workspaceId')
         if (wsPath === cwd && wsId) {
           this.workspaceCache.set(cwd, wsId)
@@ -372,7 +377,7 @@ export class PaseoDaemonClient implements PaseoDaemonTransport {
   }
 
   async createAgent(params: PaseoCreateAgentParams, signal?: AbortSignal): Promise<PaseoCreatedAgent> {
-    const workspaceId = params.workspaceId ?? await this.ensureWorkspace(params.cwd, signal)
+    let workspaceId = params.workspaceId ?? await this.ensureWorkspace(params.cwd, signal)
     const config: Record<string, unknown> = {
       provider: params.provider,
       cwd: params.cwd,
@@ -384,18 +389,25 @@ export class PaseoDaemonClient implements PaseoDaemonTransport {
       ...(params.mcpServers ? { mcpServers: params.mcpServers } : {}),
       ...(params.toolPolicy ? { toolPolicy: params.toolPolicy } : {}),
     }
-    const response = await this.rpc('create_agent_request', {
+    const create = (id?: string) => this.rpc('create_agent_request', {
       config,
-      ...(workspaceId ? { workspaceId } : {}),
+      ...(id ? { workspaceId: id } : {}),
       ...(params.initialPrompt !== undefined ? { initialPrompt: params.initialPrompt } : {}),
       ...(params.images?.length ? { images: params.images } : {}),
       ...(params.env ? { env: params.env } : {}),
     }, signal, 30_000)
+    let response = await create(workspaceId)
+    // Only this rejection confirms the daemon could not start an agent. A timeout may have started one.
+    if (workspaceId && rpcError(response) === `Workspace ${workspaceId} not found`) {
+      if (this.workspaceCache.get(params.cwd) === workspaceId) this.workspaceCache.delete(params.cwd)
+      workspaceId = undefined
+      response = await create()
+    }
     const payload = this.extractPayload(response, `create_agent(${params.provider})`)
     const agent = isRecord(payload.agent) ? payload.agent : payload
     const id = readString(agent, 'id') ?? readString(payload, 'agentId')
     if (!id) throw new Error(`Paseo create_agent(${params.provider}) returned no agent ID`)
-    const resolvedWsId = readString(agent, 'workspaceId')
+    const resolvedWsId = readString(agent, 'workspaceId') ?? readString(payload, 'workspaceId')
     if (resolvedWsId) this.workspaceCache.set(params.cwd, resolvedWsId)
     const caps = isRecord(agent.capabilities) ? agent.capabilities : undefined
     return {
