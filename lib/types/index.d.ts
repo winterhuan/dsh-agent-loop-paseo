@@ -2,7 +2,7 @@ import { Context, Service } from '@deepseek-ai/cordis';
 import z from '@deepseek-ai/schemastery';
 import type { SessionId } from '@deepseek-ai/dsh-session';
 import { type PaseoDaemonTransport } from './protocol.ts';
-export { PaseoDaemonClient, parsePaseoPermissionNotification, type PaseoDaemonClientOptions } from './daemon-client.ts';
+export { PaseoDaemonClient, parsePaseoPermissionNotification, readPaseoWebSocketText, type PaseoDaemonClientOptions } from './daemon-client.ts';
 export { DshToolMcpBridge, type AgentMcpBinding, type McpToolCallOutcome, type McpToolDescriptor } from './mcp-bridge.ts';
 export { inboxProjectionDefinition, PaseoInbox, type InboxProjectionState } from './inbox.ts';
 export { PaseoLlmAdapter, type PaseoLlmAdapterOptions } from './llm-adapter.ts';

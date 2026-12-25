@@ -1,5 +1,14 @@
 import { expect, it } from 'vitest'
-import { parsePaseoPermissionNotification } from '../src/daemon-client.ts'
+import { parsePaseoPermissionNotification, readPaseoWebSocketText } from '../src/daemon-client.ts'
+
+it('decodes text, ArrayBuffer, typed-array, and Blob WebSocket payloads', async () => {
+  const text = JSON.stringify({ ok: true })
+  expect(await readPaseoWebSocketText(text)).toBe(text)
+  expect(await readPaseoWebSocketText(new TextEncoder().encode(text).buffer)).toBe(text)
+  expect(await readPaseoWebSocketText(new Uint8Array(new TextEncoder().encode(text)))).toBe(text)
+  expect(await readPaseoWebSocketText(new Blob([text]))).toBe(text)
+  expect(await readPaseoWebSocketText(42)).toBeUndefined()
+})
 
 it('normalizes daemon permission notifications for the agent loop', () => {
   expect(parsePaseoPermissionNotification({

@@ -43,6 +43,23 @@ export function parsePaseoPermissionNotification(raw: unknown): { readonly agent
   return { agentId, event: { type: 'permission_requested', request } }
 }
 
+/** Decode text and binary WebSocket message payloads emitted by different Node WebSocket runtimes. */
+export async function readPaseoWebSocketText(data: unknown): Promise<string | undefined> {
+  if (typeof data === 'string') return data
+  if (data instanceof ArrayBuffer) return new TextDecoder().decode(new Uint8Array(data))
+  if (ArrayBuffer.isView(data)) {
+    return new TextDecoder().decode(new Uint8Array(data.buffer, data.byteOffset, data.byteLength))
+  }
+  if (isRecord(data)) {
+    const text = Reflect.get(data, 'text')
+    if (typeof text === 'function') {
+      const value = await text.call(data)
+      return typeof value === 'string' ? value : undefined
+    }
+  }
+  return undefined
+}
+
 function resolveDaemonWsUrl(options: PaseoDaemonClientOptions): string {
   if (options.url) return options.url
   const home = options.paseoHome ?? join(homedir(), '.paseo')
@@ -114,10 +131,12 @@ export class PaseoDaemonClient implements PaseoDaemonTransport {
         }))
       })
 
-      socket.addEventListener('message', event => {
+      socket.addEventListener('message', async event => {
+        const text = await readPaseoWebSocketText(event.data)
+        if (text === undefined) return
         let parsed: unknown
         try {
-          parsed = JSON.parse(String(event.data))
+          parsed = JSON.parse(text)
         } catch {
           return
         }

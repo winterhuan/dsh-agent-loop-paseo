@@ -13,6 +13,8 @@ export declare function parsePaseoPermissionNotification(raw: unknown): {
     readonly agentId: string;
     readonly event: PaseoStreamEvent;
 } | undefined;
+/** Decode text and binary WebSocket message payloads emitted by different Node WebSocket runtimes. */
+export declare function readPaseoWebSocketText(data: unknown): Promise<string | undefined>;
 /** Direct WebSocket client talking to Paseo's local daemon without spawning CLI subprocesses. */
 export declare class PaseoDaemonClient implements PaseoDaemonTransport {
     private readonly options;
