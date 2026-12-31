@@ -25,7 +25,7 @@ kind: "package-bundle"
 <a id="use-this-package"></a>
 ## 使用此包
 
-使用 Node.js `^22.19.0 || >=24`、pnpm `11.7.0` 和 DSH `0.3.0-rc.2`。Paseo 桌面 daemon 必须已经运行，并通过本地 `paseo.pid` 暴露 WebSocket 端点。此组合包面向已经提供标准 DSH Web、Student 或 headless 服务的 profile。
+使用 Node.js `^22.19.0 || >=24`、pnpm `11.7.0` 和 DSH `0.4.0-rc.2`。Paseo 桌面 daemon 必须已经运行，并通过本地 `paseo.pid` 暴露 WebSocket 端点。此组合包面向已经提供标准 DSH Web、Student 或 headless 服务的 profile。
 
 ### 安装本地构建
 

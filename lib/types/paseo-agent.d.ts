@@ -85,6 +85,8 @@ export declare class PaseoAgent implements Agent {
      * @param input - message to insert into the next-step queue.
      */
     inject(input: UserMessage): void;
+    /** Resume pending input after maintenance or cancellation without adding a message. */
+    wake(): void;
     cancel(cause: AgentCancelCause, options?: CancelOptions): void;
     /** Clean up local MCP route on agent disposal WITHOUT archiving the Paseo agent (preserving resume). */
     cleanupLocalResources(): void;

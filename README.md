@@ -25,7 +25,7 @@ Run a DSH agent-loop through the local Paseo daemon. The bundle replaces the sto
 <a id="use-this-package"></a>
 ## Use this package
 
-Use Node.js `^22.19.0 || >=24`, pnpm `11.7.0`, and DSH `0.3.0-rc.2`. The Paseo desktop daemon must be running and expose its local `paseo.pid` WebSocket endpoint. This bundle is intended for a profile that already supplies the normal DSH Web, Student, or headless services.
+Use Node.js `^22.19.0 || >=24`, pnpm `11.7.0`, and DSH `0.4.0-rc.2`. The Paseo desktop daemon must be running and expose its local `paseo.pid` WebSocket endpoint. This bundle is intended for a profile that already supplies the normal DSH Web, Student, or headless services.
 
 ### Install a local build
 

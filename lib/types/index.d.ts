@@ -74,9 +74,8 @@ export declare class PaseoAgentLoop extends Service {
      * @param signal - optional cancellation signal for the archive request.
      */
     archiveSessionBinding(sessionId: SessionId, signal?: AbortSignal): Promise<void>;
-    private createAgent;
-    private createFromData;
-    private resume;
+    private acquireSessionData;
+    private startAgent;
     private initializeAgent;
 }
 export default PaseoAgentLoop;

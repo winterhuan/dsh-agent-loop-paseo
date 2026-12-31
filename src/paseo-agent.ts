@@ -270,6 +270,12 @@ export class PaseoAgent implements Agent {
     this.send(input, 'next-step', false)
   }
 
+  /** Resume pending input after maintenance or cancellation without adding a message. */
+  wake(): void {
+    if (!this.inbox.hasPending || this.lifetimeSignal.aborted) return
+    this.wakeDriver(this.phase.kind !== 'idle' && this.phase.abort.signal.aborted)
+  }
+
   cancel(cause: AgentCancelCause, options: CancelOptions = {}): void {
     try {
       if (!options.keepInbox) this.inbox.clear()

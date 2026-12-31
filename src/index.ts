@@ -14,10 +14,8 @@ import {
   type AgentHandle,
   type AgentOptions,
   type AgentSetup,
-  type CreateAgentFromDataOptions,
-  type CreateAgentOptions,
+  type AgentStartRequest,
   type ModelSelectionProjectionState,
-  type ResumeAgentOptions,
   type SessionStartSource,
 } from '@deepseek-ai/dsh-agent'
 import type { AdapterRegistrationHandle } from '@deepseek-ai/dsh-llm'
@@ -118,6 +116,7 @@ class FactoryOwnership {
   private accepting = true
   private readonly teardown = new AbortController()
   private readonly liveAgents = new Set<() => Promise<void>>()
+  private readonly startups = new Set<Promise<AgentHandle>>()
 
   constructor(private readonly fiber: Context['fiber']) {}
 
@@ -130,10 +129,16 @@ class FactoryOwnership {
     return () => { this.liveAgents.delete(dispose) }
   }
 
+  trackStartup(startup: Promise<AgentHandle>): void {
+    this.startups.add(startup)
+    void startup.then(() => this.startups.delete(startup), () => this.startups.delete(startup))
+  }
+
   async dispose(): Promise<void> {
     if (!this.accepting) return
     this.accepting = false
     this.teardown.abort(new Error('paseo agent loop is not active'))
+    await Promise.allSettled([...this.startups])
     await Promise.allSettled([...this.liveAgents].map(fn => fn()))
   }
 }
@@ -176,9 +181,11 @@ export class PaseoAgentLoop extends Service {
   private adapterHandle: AdapterRegistrationHandle | undefined
 
   private readonly factory: AgentFactory = {
-    createAgent: (ownerCtx, options) => this.createAgent(ownerCtx, options),
-    resume: (ownerCtx, options) => this.resume(ownerCtx, options),
-    createFromData: (ownerCtx, data, options) => this.createFromData(ownerCtx, data, options),
+    start: (ownerCtx, request) => {
+      const startup = this.startAgent(ownerCtx, request)
+      this.ownership.trackStartup(startup)
+      return startup
+    },
   }
 
   constructor(ctx: Context, private readonly config: Config = {}) {
@@ -247,79 +254,47 @@ export class PaseoAgentLoop extends Service {
     await this.daemon.archiveAgent(binding.paseoAgentId, signal)
   }
 
-  private async createAgent(ownerCtx: Context, options: CreateAgentOptions): Promise<AgentHandle> {
-    const data = await this.runtime.ctx.sessionData.create(
-      options.sessionId,
-      options.meta ? { ...options.meta } : undefined,
-      {
-        ...(options.seed !== undefined ? { seed: options.seed } : {}),
-        ...(options.inheritedEventCount !== undefined ? { inheritedEventCount: options.inheritedEventCount } : {}),
-        ...(options.parentSource !== undefined ? { parentSource: options.parentSource } : {}),
-      },
-    )
-    let session: Session
-    try {
-      session = this.runtime.ctx.sessions.prepare(data, { mode: 'create' })
-    } catch (error) {
-      await data.close().catch(() => undefined)
-      throw error
-    }
-    using preparation = SessionPreparation.create(session)
-    return this.initializeAgent(ownerCtx, {
-      session: preparation.session,
-      data,
-      agentOptions: options.agentOptions ?? {},
-      setup: options.setup,
-      signal: options.signal,
-      source: 'startup',
-    })
-  }
-
-  private async createFromData(ownerCtx: Context, data: SessionData, options: CreateAgentFromDataOptions): Promise<AgentHandle> {
-    let session: Session
-    try {
-      session = this.runtime.ctx.sessions.prepare(data, { mode: options.mode })
-      if (options.mode === 'restore' && options.signal?.aborted !== true) await data.flush()
-    } catch (error) {
-      await data.close().catch(() => undefined)
-      throw error
-    }
-    using preparation = SessionPreparation.create(session)
-    return this.initializeAgent(ownerCtx, {
-      session: preparation.session,
-      data,
-      agentOptions: options.agentOptions ?? {},
-      setup: options.setup,
-      signal: options.signal,
-      source: options.mode === 'create' ? 'startup' : 'resume',
-    })
-  }
-
-  private async resume(ownerCtx: Context, options: ResumeAgentOptions): Promise<AgentHandle> {
-    if (this.runtime.ctx.get('sessionPersistence') === undefined) {
+  private async acquireSessionData(ownerCtx: Context, request: Exclude<AgentStartRequest, { kind: 'data' }>): Promise<SessionData> {
+    const ctx = this.runtime.ctx
+    if (request.kind === 'resume' && ctx.get('sessionPersistence') === undefined) {
       throw new Error('cannot resume: session persistence is not configured')
     }
-    const data = await this.runtime.ctx.sessionData.open(options.resumeSessionId, {
-      mode: 'write',
-      ...(options.signal ? { signal: options.signal } : {}),
-    })
-    let session: Session
+    const ownerAbort = new AbortController()
+    const signal = AbortSignal.any([...(request.signal ? [request.signal] : []), ownerAbort.signal, this.ownership.signal])
+    let acquiring = true
+    const release = ownerCtx.effect(() => () => {
+      if (acquiring) ownerAbort.abort(new Error('agent owner disposed during acquisition'))
+    }, 'paseoAgentLoop.acquire()')
     try {
-      session = this.runtime.ctx.sessions.prepare(data, { mode: 'restore' })
-      if (options.signal?.aborted !== true) await data.flush()
-    } catch (error) {
-      await data.close().catch(() => undefined)
-      throw error
+      signal.throwIfAborted()
+      if (request.kind === 'resume') return await ctx.sessionData.open(request.sessionId, { mode: 'write', signal })
+      return await ctx.sessionData.create(request.sessionId, { ...request.meta }, { signal })
+    } finally {
+      acquiring = false
+      await release()
     }
-    using preparation = SessionPreparation.create(session)
-    return this.initializeAgent(ownerCtx, {
-      session: preparation.session,
-      data,
-      agentOptions: options.agentOptions ?? {},
-      setup: options.setup,
-      signal: options.signal,
-      source: 'resume',
-    })
+  }
+
+  private async startAgent(ownerCtx: Context, request: AgentStartRequest): Promise<AgentHandle> {
+    const resume = request.kind === 'resume'
+    let data: SessionData | undefined = request.kind === 'data' ? request.data : await this.acquireSessionData(ownerCtx, request)
+    try {
+      request.signal?.throwIfAborted()
+      using preparation = SessionPreparation.create(this.runtime.ctx.sessions.prepare(data, { mode: resume ? 'restore' : 'create' }))
+      if (resume) await data.flush()
+      const owned = data
+      data = undefined
+      return await this.initializeAgent(ownerCtx, {
+        session: preparation.session,
+        data: owned,
+        agentOptions: request.agentOptions ?? {},
+        setup: request.setup,
+        signal: request.signal,
+        source: resume ? 'resume' : 'startup',
+      })
+    } finally {
+      if (data !== undefined) await data.close()
+    }
   }
 
   private async initializeAgent(ownerCtx: Context, options: AgentInitOptions): Promise<AgentHandle> {
